@@ -38,26 +38,61 @@ class IngestionWorkerService:
         self._embedder = embedder
         self._chunker = chunker or AcademicHierarchicalChunker()
 
-    def process_next_job(self) -> IngestionJobMessage | None:
-        job = self._queue.consume_next()
+    def process_next_job(
+        self,
+        *,
+        block_ms: int | None = None,
+        raise_on_error: bool = True,
+    ) -> IngestionJobMessage | None:
+        if block_ms is not None and hasattr(self._queue, "consume_blocking"):
+            job = self._queue.consume_blocking(block_ms)
+        else:
+            job = self._queue.consume_next()
+
         if job is None:
             return None
 
-        if job.job_type in (JobType.INGEST_DOCUMENT, JobType.REINDEX_KB):
-            self._handle_ingest_document(job)
-        elif job.job_type == JobType.UPDATE_CHUNK_VECTOR:
-            self._handle_update_chunk_vector(job)
-        elif job.job_type == JobType.DELETE_DOCUMENT_VECTORS:
-            kb = self._repo.get_kb(job.kb_id)
-            if kb is not None:
-                self._vector.delete_by_document(kb.vector_collection, job.doc_id)
-        return job
+        self._update_job_audit(job.job_id, status="processing")
+        try:
+            if job.job_type in (JobType.INGEST_DOCUMENT, JobType.REINDEX_KB):
+                self._handle_ingest_document(job)
+            elif job.job_type == JobType.UPDATE_CHUNK_VECTOR:
+                self._handle_update_chunk_vector(job)
+            elif job.job_type == JobType.DELETE_DOCUMENT_VECTORS:
+                kb = self._repo.get_kb(job.kb_id)
+                if kb is not None:
+                    self._vector.delete_by_document(kb.vector_collection, job.doc_id)
+
+            if hasattr(self._queue, "ack"):
+                self._queue.ack(job.job_id)
+            self._update_job_audit(job.job_id, status="completed")
+            return job
+        except Exception as exc:
+            outcome = "failed"
+            if hasattr(self._queue, "nack"):
+                nack_result = self._queue.nack(job, str(exc))
+                if nack_result == "retried":
+                    outcome = "retrying"
+            self._update_job_audit(job.job_id, status=outcome, last_error=str(exc))
+            if raise_on_error:
+                raise
+            return job
 
     def drain_queue(self) -> int:
         processed = 0
         while self.process_next_job() is not None:
             processed += 1
         return processed
+
+    def _update_job_audit(
+        self,
+        job_id: str,
+        *,
+        status: str,
+        last_error: str | None = None,
+    ) -> None:
+        if hasattr(self._repo, "update_ingestion_job_status"):
+            self._repo.update_ingestion_job_status(job_id, status=status, last_error=last_error)
 
     def _handle_ingest_document(self, job: IngestionJobMessage) -> None:
         kb = self._repo.get_kb(job.kb_id)
