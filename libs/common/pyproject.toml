@@ -11,5 +11,11 @@ dependencies = [
     "pydantic>=2.7.0",
 ]
 
+[project.optional-dependencies]
+infra = [
+    "sqlalchemy>=2.0.0",
+    "psycopg[binary]>=3.2.0",
+]
+
 [tool.setuptools.packages.find]
 include = ["researchlens_common*"]
