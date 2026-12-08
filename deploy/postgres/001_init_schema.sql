@@ -1,4 +1,4 @@
--- ResearchLens-Based-RAG PostgreSQL 16 Initial Schema
+-- ResearchLens-Based-RAG PostgreSQL 16 Initial Schema (Phase 1 Baseline)
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 
 -- 1. Users & RBAC
@@ -47,6 +47,7 @@ CREATE TABLE IF NOT EXISTS documents (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     kb_id UUID NOT NULL REFERENCES topic_knowledge_bases(id) ON DELETE CASCADE,
     title VARCHAR(512) NOT NULL,
+    filename VARCHAR(255) NOT NULL DEFAULT '',
     authors JSONB NOT NULL DEFAULT '[]'::jsonb,
     publication_year INT,
     doi TEXT,
@@ -65,12 +66,32 @@ CREATE TABLE IF NOT EXISTS documents (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- 5. Async Ingestion & Vector Sync Jobs
+-- 5. Document Chunks Metadata (supports Chunk Inspector & OCR Vector Sync)
+CREATE TABLE IF NOT EXISTS document_chunks (
+    chunk_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    parent_id UUID NOT NULL,
+    parent_text TEXT NOT NULL DEFAULT '',
+    doc_id UUID NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+    kb_id UUID NOT NULL REFERENCES topic_knowledge_bases(id) ON DELETE CASCADE,
+    doc_title VARCHAR(512) NOT NULL,
+    page_number INT NOT NULL CHECK (page_number >= 1),
+    section_title VARCHAR(255) NOT NULL DEFAULT 'Body',
+    text TEXT NOT NULL,
+    language VARCHAR(16) NOT NULL DEFAULT 'multi',
+    publication_year INT,
+    authors JSONB NOT NULL DEFAULT '[]'::jsonb,
+    is_reference_section BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 6. Async Ingestion & Vector Sync Jobs
 CREATE TABLE IF NOT EXISTS ingestion_jobs (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     job_type VARCHAR(32) NOT NULL,
     kb_id UUID NOT NULL REFERENCES topic_knowledge_bases(id) ON DELETE CASCADE,
     doc_id UUID REFERENCES documents(id) ON DELETE CASCADE,
+    chunk_id UUID REFERENCES document_chunks(chunk_id) ON DELETE SET NULL,
     payload JSONB NOT NULL DEFAULT '{}'::jsonb,
     status VARCHAR(32) NOT NULL DEFAULT 'pending',
     attempts INT NOT NULL DEFAULT 0,
@@ -79,7 +100,7 @@ CREATE TABLE IF NOT EXISTS ingestion_jobs (
     completed_at TIMESTAMPTZ
 );
 
--- 6. Researcher Query Audit Logs
+-- 7. Researcher Query Audit Logs
 CREATE TABLE IF NOT EXISTS query_audit_logs (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id UUID REFERENCES users(id) ON DELETE SET NULL,
@@ -94,4 +115,7 @@ CREATE TABLE IF NOT EXISTS query_audit_logs (
 -- Performance Indexes
 CREATE INDEX IF NOT EXISTS idx_documents_kb_status ON documents (kb_id, status);
 CREATE INDEX IF NOT EXISTS idx_documents_pub_year ON documents (publication_year);
+CREATE INDEX IF NOT EXISTS idx_document_chunks_doc_id ON document_chunks (doc_id);
+CREATE INDEX IF NOT EXISTS idx_document_chunks_kb_ref ON document_chunks (kb_id, is_reference_section);
+CREATE INDEX IF NOT EXISTS idx_document_chunks_parent_id ON document_chunks (parent_id);
 CREATE INDEX IF NOT EXISTS idx_ingestion_jobs_status_created ON ingestion_jobs (status, created_at);

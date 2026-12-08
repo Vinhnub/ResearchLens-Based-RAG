@@ -7,6 +7,7 @@ from researchlens_common.enums import (
     KBVisibility,
     QueryMode,
     SearchStrategy,
+    StorageBackend,
     SupportedLanguage,
     UserRole,
 )
@@ -33,6 +34,7 @@ __all__ = [
     "ResearchLensError",
     "ResourceNotFoundError",
     "SearchStrategy",
+    "StorageBackend",
     "StorageSyncError",
     "SupportedLanguage",
     "UserRole",

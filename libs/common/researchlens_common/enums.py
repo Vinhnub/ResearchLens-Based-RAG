@@ -58,3 +58,8 @@ class SearchStrategy(StrEnum):
     HYBRID = "hybrid"
     DENSE = "dense"
     SPARSE = "sparse"
+
+
+class StorageBackend(StrEnum):
+    MEMORY = "memory"
+    INFRA = "infra"
