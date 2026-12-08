@@ -1,0 +1,30 @@
+[project]
+name = "researchlens-monorepo"
+version = "0.1.0"
+description = "Microservice-based multilingual RAG system for academic researchers"
+requires-python = ">=3.11"
+readme = "README.md"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = [
+  "libs/common",
+  "services/auth-user",
+  "services/kb-manager",
+  "services/ingestion-worker",
+  "services/rag-query",
+  "clients/cli",
+]
+
+[tool.mypy]
+python_version = "3.12"
+strict = false
+warn_unused_configs = true
+ignore_missing_imports = true

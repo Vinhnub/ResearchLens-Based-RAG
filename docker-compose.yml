@@ -1,0 +1,190 @@
+services:
+  traefik:
+    image: traefik:v3.2
+    container_name: researchlens-gateway
+    command:
+      - "--api.insecure=true"
+      - "--providers.file.filename=/etc/traefik/dynamic.yml"
+      - "--entrypoints.web.address=:8000"
+    ports:
+      - "${GATEWAY_PORT:-8000}:8000"
+      - "8080:8080"
+    volumes:
+      - ./deploy/traefik/dynamic.yml:/etc/traefik/dynamic.yml:ro
+    depends_on:
+      - auth-user
+      - kb-manager
+      - ingestion-worker
+      - rag-query
+    networks:
+      - researchlens-net
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: researchlens-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-researchlens}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-researchlens_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-researchlens}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./deploy/postgres/001_init_schema.sql:/docker-entrypoint-initdb.d/001_init_schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-researchlens} -d ${POSTGRES_DB:-researchlens}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - researchlens-net
+
+  qdrant:
+    image: qdrant/qdrant:v1.12.5
+    container_name: researchlens-qdrant
+    ports:
+      - "6333:6333"
+      - "6334:6334"
+    volumes:
+      - qdrant_data:/qdrant/storage
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:6333/readyz || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - researchlens-net
+
+  minio:
+    image: minio/minio:RELEASE.2024-11-07T00-52-20Z
+    container_name: researchlens-minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:-minioadmin_secret}
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - researchlens-net
+
+  redis:
+    image: redis:7.4-alpine
+    container_name: researchlens-redis
+    command: redis-server --appendonly yes
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - researchlens-net
+
+  auth-user:
+    build:
+      context: .
+      dockerfile: services/auth-user/Dockerfile
+    container_name: researchlens-auth
+    env_file:
+      - .env.example
+    ports:
+      - "${AUTH_SERVICE_PORT:-8001}:8001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - researchlens-net
+
+  kb-manager:
+    build:
+      context: .
+      dockerfile: services/kb-manager/Dockerfile
+    container_name: researchlens-kb-manager
+    env_file:
+      - .env.example
+    ports:
+      - "${KB_SERVICE_PORT:-8002}:8002"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      qdrant:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - researchlens-net
+
+  ingestion-worker:
+    build:
+      context: .
+      dockerfile: services/ingestion-worker/Dockerfile
+    container_name: researchlens-ingestion-worker
+    env_file:
+      - .env.example
+    ports:
+      - "${INGESTION_SERVICE_PORT:-8003}:8003"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      qdrant:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - researchlens-net
+
+  rag-query:
+    build:
+      context: .
+      dockerfile: services/rag-query/Dockerfile
+    container_name: researchlens-rag-query
+    env_file:
+      - .env.example
+    ports:
+      - "${RAG_SERVICE_PORT:-8004}:8004"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      qdrant:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - researchlens-net
+
+  web-ui:
+    build:
+      context: ./clients/web-ui
+      dockerfile: Dockerfile
+    container_name: researchlens-web-ui
+    ports:
+      - "${WEB_UI_PORT:-3000}:3000"
+    depends_on:
+      - traefik
+    networks:
+      - researchlens-net
+
+volumes:
+  postgres_data:
+  qdrant_data:
+  minio_data:
+  redis_data:
+
+networks:
+  researchlens-net:
+    driver: bridge
