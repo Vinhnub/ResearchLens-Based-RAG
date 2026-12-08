@@ -318,23 +318,27 @@ class DeterministicMultilingualAIAdapter(
     ) -> str:
         if not contexts:
             if response_language == SupportedLanguage.VI:
-                return "Khong tim thay doan trich phu hop trong cac co so du lieu chu de da chon."
+                return "Không tìm thấy đoạn trích phù hợp trong các cơ sở dữ liệu chủ đề đã chọn."
             return "No matching passages were found in the selected topic knowledge bases."
 
+        is_vi = response_language == SupportedLanguage.VI
         bullet_lines: list[str] = []
         for idx, ctx in enumerate(contexts, start=1):
-            cite = f"[{ctx.doc_title}, Trang/Page {ctx.page_number}, Muc/Sec: {ctx.section_title}]"
+            if is_vi:
+                cite = f"[{ctx.doc_title}, Trang {ctx.page_number}, Mục: {ctx.section_title}]"
+            else:
+                cite = f"[{ctx.doc_title}, Page {ctx.page_number}, Section: {ctx.section_title}]"
             excerpt = ctx.snippet.strip().replace("\n", " ")
             if len(excerpt) > 220:
                 excerpt = excerpt[:217] + "..."
             bullet_lines.append(f"{idx}. {excerpt} {cite}")
 
         joined = "\n".join(bullet_lines)
-        if response_language == SupportedLanguage.VI:
+        if is_vi:
             if mode == QueryMode.COMPARE:
-                header = f"Doi chieu ket qua cho truy van '{query}' tu {len(contexts)} nguon trich dan:"
+                header = f"Đối chiếu kết quả cho truy vấn '{query}' từ {len(contexts)} nguồn trích dẫn:"
             else:
-                header = f"Tong hop thong tin cho '{query}' dua tren {len(contexts)} trich dan xac thuc:"
+                header = f"Tổng hợp thông tin cho '{query}' dựa trên {len(contexts)} trích dẫn xác thực:"
             return f"{header}\n{joined}"
 
         if mode == QueryMode.COMPARE:

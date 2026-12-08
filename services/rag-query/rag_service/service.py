@@ -106,7 +106,7 @@ class RAGQueryService:
 
         if request.mode == QueryMode.EXTRACT:
             if target_lang == SupportedLanguage.VI:
-                answer = f"Da trich xuat {len(citations)} doan tai lieu goc khop voi yeu cau."
+                answer = f"Đã trích xuất {len(citations)} đoạn tài liệu gốc khớp với yêu cầu."
             else:
                 answer = f"Extracted {len(citations)} verbatim passage(s) matching your query."
         else:

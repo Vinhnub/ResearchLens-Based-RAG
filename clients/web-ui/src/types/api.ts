@@ -1,3 +1,4 @@
+export type UILocale = "en" | "vi";
 export type UserRole = "system_admin" | "lab_lead" | "researcher";
 export type KBPermission = "viewer" | "editor" | "owner";
 export type KBVisibility = "private" | "shared" | "public_read";
@@ -17,6 +18,7 @@ export interface UserRead {
   email: string;
   full_name: string;
   role: UserRole;
+  preferred_language: SupportedLanguage;
   storage_quota_mb: number;
   is_active: boolean;
   created_at: string;

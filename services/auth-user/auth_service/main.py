@@ -15,6 +15,7 @@ from researchlens_common.schemas.auth import (
     TokenClaims,
     TokenResponse,
     UserCreate,
+    UserLanguagePatch,
     UserLogin,
     UserRead,
 )
@@ -57,6 +58,14 @@ def create_app() -> FastAPI:
     @app.get("/api/v1/auth/me", response_model=TokenClaims)
     def me(claims: TokenClaims = Depends(get_current_claims)) -> TokenClaims:
         return claims
+
+    @app.patch("/api/v1/auth/preferences", response_model=APIResponse[UserRead])
+    def update_preferences(
+        payload: UserLanguagePatch,
+        claims: TokenClaims = Depends(get_current_claims),
+    ) -> APIResponse[UserRead]:
+        updated = auth_service.update_preferred_language(claims.sub, payload.preferred_language)
+        return APIResponse(data=updated, message="Language preference updated")
 
     @app.get("/api/v1/users", response_model=APIResponse[list[UserRead]])
     def list_users(claims: TokenClaims = Depends(get_current_claims)) -> APIResponse[list[UserRead]]:

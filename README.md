@@ -1,86 +1,95 @@
 # ResearchLens-Based-RAG
 
-Hệ thống **RAG (Retrieval-Augmented Generation)** kiến trúc **Microservice** thiết kế chuyên biệt cho **Researcher**, giúp quản lý nhiều cơ sở dữ liệu tài liệu PDF theo từng chủ đề, tìm kiếm xuyên ngôn ngữ (Anh ↔ Việt), trích xuất chính xác kèm số trang và đồng bộ dữ liệu an toàn giữa **Raw Storage – Metadata DB – Vector DB**.
+A **microservice-based, bilingual (English / Vietnamese) RAG platform** built specifically for **academic researchers**. It organizes PDF research collections into isolated topic databases, supports cross-lingual search and extraction with page-level citations, and keeps **Raw Storage, Metadata DB, and Vector DB** strictly synchronized.
 
-> **Trạng thái hiện tại:** Đã hoàn thành **Giai đoạn 0 (Kiến trúc Base Nền tảng)** — đầy đủ khung Monorepo, Docker Compose, PostgreSQL DDL, Hexagonal Ports/Adapters, 4 Microservices (`auth-user`, `kb-manager`, `ingestion-worker`, `rag-query`), CLI (`rlens`), nền tảng TypeScript API Client cho Web UI, và bộ test tự động chạy pass.
-
----
-
-## 1. Tài liệu Chuyên sâu
-
-- **[Kiến trúc Hệ thống & Hướng dẫn Mở rộng Adapter (ARCHITECTURE.md)](docs/ARCHITECTURE.md)**
-- **[Kế hoạch Phát triển Chi tiết 5 Giai đoạn (ROADMAP.md)](docs/ROADMAP.md)**
+> **Current Status:** **Phase 0 (Base Architecture & Bilingual Foundation) Complete** — Monorepo layout, Docker Compose stack, PostgreSQL DDL, Hexagonal Ports/Adapters, 4 decoupled microservices (`auth-user`, `kb-manager`, `ingestion-worker`, `rag-query`), bilingual EN/VI CLI (`rlens`), bilingual EN/VI Next.js Web UI foundation, and passing automated test suite.
 
 ---
 
-## 2. Tính năng Nền tảng Đã Có Sẵn
+## 1. Documentation (English & Vietnamese)
 
-- **Kiến trúc Microservice tách lớp (Hexagonal Ports & Adapters)**:
-  - `auth-user` (`:8001`): Đăng ký, đăng nhập JWT (`HS256`), phân quyền RBAC (`system_admin`, `lab_lead`, `researcher`), phân quyền theo từng Topic KB (`viewer`, `editor`, `owner`).
-  - `kb-manager` (`:8002`): Quản lý nhiều **Topic Knowledge Base** độc lập; thêm/sửa/xóa đồng bộ 3 tầng (`Raw Storage` + `Metadata DB` + `Vector DB`), chỉnh sửa metadata, sửa nội dung chunk lỗi OCR và Re-index toàn bộ chủ đề.
-  - `ingestion-worker` (`:8003`): Xử lý bất đồng bộ PDF theo trang & tiêu đề mục (`Parent-Child Chunking`), tự động gắn cờ mục `References` / `Tài liệu tham khảo` để loại trừ nhiễu khi tìm kiếm mặc định.
-  - `rag-query` (`:8004`): Truy vấn đơn chủ đề hoặc gộp nhiều chủ đề (`Federated Search`), hỗ trợ Hybrid Search (Dense + Sparse + RRF) + Reranking, lọc theo năm/tác giả, và 3 chế độ (`extract`, `synthesize`, `compare`).
-- **Hỗ trợ cả CLI (`rlens`) và nền tảng Web UI (TypeScript / Next.js)**.
-- **Hạ tầng Docker & CI**: Cấu hình sẵn `Traefik` API Gateway, `PostgreSQL 16`, `Qdrant`, `MinIO`, `Redis` trong [docker-compose.yml](docker-compose.yml) và pipeline CI tại [.github/workflows/ci.yml](.github/workflows/ci.yml).
+| Document | English | Tiếng Việt |
+| :--- | :--- | :--- |
+| **Architecture & Adapter Guide** | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | [docs/ARCHITECTURE.vi.md](docs/ARCHITECTURE.vi.md) |
+| **5-Phase Development Roadmap** | [docs/ROADMAP.md](docs/ROADMAP.md) | [docs/ROADMAP.vi.md](docs/ROADMAP.vi.md) |
+| **Web UI Foundation** | [clients/web-ui/README.md](clients/web-ui/README.md) | — |
 
 ---
 
-## 3. Cấu trúc Monorepo
+## 2. Core Foundational Capabilities
+
+- **Decoupled Microservice Architecture (Hexagonal Ports & Adapters)**:
+  - `auth-user` (`:8001`): User registration, HS256 JWT authentication, user language preference (`en`/`vi`), RBAC (`system_admin`, `lab_lead`, `researcher`), and per-topic KB permissions (`viewer`, `editor`, `owner`).
+  - `kb-manager` (`:8002`): Multi-topic **Knowledge Base** management with 3-tier synchronized CRUD (`Raw Storage` + `Metadata DB` + `Vector DB`), metadata syncing, OCR chunk editing, and full KB re-indexing.
+  - `ingestion-worker` (`:8003`): Asynchronous page-aware PDF parsing and **Parent–Child hierarchical chunking**, automatically flagging `References` / `Tài liệu tham khảo` sections to prevent bibliography noise during retrieval.
+  - `rag-query` (`:8004`): Single-topic and federated multi-topic search supporting Hybrid Retrieval (Dense + Sparse + Reciprocal Rank Fusion), reranking, year/author filters, and three modes (`extract`, `synthesize`, `compare`).
+- **Bilingual UI/UX (`EN` & `Tiếng Việt`)**:
+  - **Web UI (`clients/web-ui`)**: Split-screen researcher workspace shell with instant `EN | Tiếng Việt` switcher, typed i18n dictionaries (`en.ts`, `vi.ts`), `localStorage` + browser locale detection, and `Accept-Language` API propagation.
+  - **CLI (`rlens`)**: Typer-based CLI supporting `--ui-lang en|vi`, `RLENS_UI_LANG`, session preference persistence, and bilingual end-to-end simulation via `rlens demo`.
+- **Docker & CI Infrastructure**: Configured with `Traefik` API Gateway, `PostgreSQL 16`, `Qdrant`, `MinIO`, and `Redis` in [docker-compose.yml](docker-compose.yml), plus GitHub Actions CI in [.github/workflows/ci.yml](.github/workflows/ci.yml).
+
+---
+
+## 3. Monorepo Structure
 
 ```text
 ResearchLens-Based-RAG/
-├── .github/workflows/ci.yml          # GitHub Actions CI kiểm tra compile, unittest, CLI, compose
+├── .github/workflows/ci.yml          # GitHub Actions CI (compile, unittest, CLI, compose validation)
 ├── deploy/
-│   ├── postgres/001_init_schema.sql  # DDL chuẩn PostgreSQL 16 (Users, KBs, Documents, Jobs, Logs)
-│   └── traefik/dynamic.yml           # Định tuyến API Gateway cho 4 microservices + Web UI
+│   ├── postgres/001_init_schema.sql  # PostgreSQL 16 DDL (Users, Topic KBs, Documents, Jobs, Logs)
+│   └── traefik/dynamic.yml           # API Gateway routing across all 4 microservices + Web UI
 ├── docs/
-│   ├── ARCHITECTURE.md               # Chi tiết kiến trúc 3 tầng DB, RBAC, API & hướng dẫn Adapter
-│   └── ROADMAP.md                    # Lộ trình phát triển chi tiết 5 giai đoạn tiếp theo
+│   ├── ARCHITECTURE.md               # English architecture & adapter implementation guide
+│   ├── ARCHITECTURE.vi.md            # Vietnamese architecture & adapter implementation guide
+│   ├── ROADMAP.md                    # English 5-phase detailed development roadmap
+│   └── ROADMAP.vi.md                 # Vietnamese 5-phase detailed development roadmap
 ├── libs/common/researchlens_common/  # Shared schemas, RBAC/JWT, Hexagonal Ports & Reference Adapters
 ├── services/
-│   ├── auth-user/                    # Microservice Auth & RBAC
-│   ├── kb-manager/                   # Microservice Quản lý nhiều Topic KB & Đồng bộ 3 tầng DB
-│   ├── ingestion-worker/             # Worker đọc PDF, băm phân cấp theo mục, tạo vector
-│   └── rag-query/                    # Microservice Hybrid Search, Rerank & Trích dẫn đa ngôn ngữ
+│   ├── auth-user/                    # Authentication, RBAC & user language preference service
+│   ├── kb-manager/                   # Multi-topic KB CRUD & 3-tier storage synchronization service
+│   ├── ingestion-worker/             # PDF parsing, hierarchical chunking & vector indexing worker
+│   └── rag-query/                    # Cross-lingual Hybrid Search, Rerank & Citation RAG service
 ├── clients/
-│   ├── cli/                          # CLI `rlens` (Typer + httpx) kèm lệnh `rlens demo`
-│   └── web-ui/                       # Nền tảng Next.js + Typed API Client cho Split-Screen UI
-├── tests/test_base_architecture.py   # Bộ kiểm thử tích hợp end-to-end toàn bộ luồng nghiệp vụ
-├── docker-compose.yml                # Khởi chạy toàn bộ hạ tầng bằng Docker
-└── .env.example                      # Biến môi trường mẫu
+│   ├── cli/                          # Bilingual CLI `rlens` (Typer + httpx) with `rlens demo`
+│   └── web-ui/                       # Bilingual Next.js Split-Screen workspace & typed API client
+├── tests/test_base_architecture.py   # End-to-end integration test suite
+├── docker-compose.yml                # Full-stack Docker Compose definition
+└── .env.example                      # Sample environment configuration
 ```
 
 ---
 
-## 4. Chạy Kiểm thử & Demo Ngay Bằng Python (Không cần Docker)
+## 4. Quickstart with Python (No Docker Required)
 
-Mọi domain service trong bản Base đều tách khỏi driver hạ tầng nặng, cho phép bạn chạy kiểm thử và mô phỏng toàn bộ hệ thống ngay trên máy local (yêu cầu Python `>= 3.11` với `pydantic`, `typer`, `httpx`):
+Every domain service in the base architecture is isolated from heavy infrastructure drivers, allowing full local testing and end-to-end simulation with Python `>= 3.11` (`pydantic`, `typer`, `httpx`):
 
-1. **Chạy toàn bộ bộ test tự động (`unittest`)**:
+1. **Run the automated test suite (`unittest`)**:
    ```powershell
    python -m unittest discover -s tests -v
    ```
-2. **Chạy Demo End-to-End bằng CLI (`rlens demo`)**:
+2. **Run the bilingual end-to-end CLI demo (`en` or `vi`)**:
    ```powershell
    $env:PYTHONPATH = "libs/common;services/auth-user;services/kb-manager;services/ingestion-worker;services/rag-query;clients/cli"
    python -m researchlens_cli.main --help
-   python -m researchlens_cli.main demo
+   python -m researchlens_cli.main demo --ui-lang en
+   python -m researchlens_cli.main demo --ui-lang vi
    ```
-   Lệnh `demo` sẽ tự động chạy đủ 5 bước: Đăng nhập JWT -> Tạo 2 Topic KB (`rag-systems` & `vietnamese-nlp`) -> Nạp & xử lý tài liệu PDF Anh/Việt -> Truy vấn xuyên ngôn ngữ bằng tiếng Việt kèm trích dẫn trang -> Xóa tài liệu và kiểm tra đồng bộ sạch trên cả 3 tầng lưu trữ.
+   The `demo` command executes a 5-step simulation: JWT authentication -> creating two Topic KBs (`rag-systems` & `vietnamese-nlp`) -> ingesting English & Vietnamese papers -> running a cross-lingual federated query with page-level citations -> deleting a document and verifying clean 3-tier synchronization.
 
 ---
 
-## 5. Khởi chạy Hệ thống bằng Docker Compose
+## 5. Running the Full Stack with Docker Compose
 
-Khi môi trường đã cài đặt Docker & Docker Compose:
+When Docker and Docker Compose are installed:
 
 ```bash
 cp .env.example .env
 docker compose up -d --build
 ```
 
-Sau khi các container khởi động xong:
+Service endpoints once healthy:
 - **API Gateway (Traefik)**: `http://localhost:8000`
 - **Traefik Dashboard**: `http://localhost:8080`
 - **Qdrant Dashboard**: `http://localhost:6333/dashboard`
 - **MinIO Console**: `http://localhost:9001`
+- **Web UI**: `http://localhost:3000`

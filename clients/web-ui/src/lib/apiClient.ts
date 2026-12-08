@@ -6,19 +6,38 @@ import type {
   TierSyncReport,
   TokenResponse,
   TopicKB,
+  UILocale,
+  UserRead,
 } from "../types/api";
 
 export class ResearchLensClient {
   private token: string | null = null;
+  private uiLocale: UILocale = "en";
 
-  constructor(private readonly baseUrl: string = "http://localhost:8000") {}
+  constructor(
+    private readonly baseUrl: string = "http://localhost:8000",
+    initialLocale: UILocale = "en"
+  ) {
+    this.uiLocale = initialLocale;
+  }
 
   setAccessToken(token: string): void {
     this.token = token;
   }
 
+  setLocale(locale: UILocale): void {
+    this.uiLocale = locale;
+  }
+
+  getLocale(): UILocale {
+    return this.uiLocale;
+  }
+
   private headers(extra?: Record<string, string>): Record<string, string> {
-    const headers: Record<string, string> = { ...extra };
+    const headers: Record<string, string> = {
+      "Accept-Language": this.uiLocale,
+      ...extra,
+    };
     if (this.token) {
       headers.Authorization = `Bearer ${this.token}`;
     }
@@ -44,7 +63,21 @@ export class ResearchLensClient {
       body: JSON.stringify({ email, password }),
     });
     this.token = resp.access_token;
+    if (resp.user.preferred_language === "vi" || resp.user.preferred_language === "en") {
+      this.uiLocale = resp.user.preferred_language;
+    }
     return resp;
+  }
+
+  async updateLanguagePreference(preferredLanguage: UILocale): Promise<UserRead> {
+    const resp = await this.request<APIResponse<UserRead>>("/api/v1/auth/preferences", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ preferred_language: preferredLanguage }),
+    });
+    this.uiLocale = preferredLanguage;
+    if (!resp.data) throw new Error("Missing UserRead payload");
+    return resp.data;
   }
 
   async listKBs(): Promise<TopicKB[]> {
@@ -98,10 +131,14 @@ export class ResearchLensClient {
   }
 
   async query(payload: RAGQueryRequest): Promise<RAGQueryResponse> {
+    const requestBody: RAGQueryRequest = {
+      response_language: this.uiLocale,
+      ...payload,
+    };
     const resp = await this.request<APIResponse<RAGQueryResponse>>("/api/v1/query", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(requestBody),
     });
     if (!resp.data) throw new Error("Missing RAGQueryResponse payload");
     return resp.data;

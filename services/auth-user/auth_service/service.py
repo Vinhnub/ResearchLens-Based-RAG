@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 
 from researchlens_common.config import BaseServiceSettings
-from researchlens_common.enums import KBPermission, UserRole
+from researchlens_common.enums import KBPermission, SupportedLanguage, UserRole
 from researchlens_common.errors import (
     AuthenticationError,
     ConflictError,
@@ -65,6 +65,7 @@ class AuthUserService:
             email=payload.email,
             full_name=payload.full_name,
             role=payload.role,
+            preferred_language=payload.preferred_language,
             password_hash=hash_password(payload.password),
         )
         created = self._repo.create_user(record)
@@ -109,6 +110,18 @@ class AuthUserService:
         if user is None:
             raise ResourceNotFoundError(f"User '{target_user_id}' not found.")
         updated = user.model_copy(update={"role": new_role})
+        self._repo.update_user(updated)
+        return self._to_public(updated)
+
+    def update_preferred_language(
+        self,
+        user_id: str,
+        preferred_language: SupportedLanguage,
+    ) -> UserRead:
+        user = self._repo.get_user_by_id(user_id)
+        if user is None:
+            raise ResourceNotFoundError(f"User '{user_id}' not found.")
+        updated = user.model_copy(update={"preferred_language": preferred_language})
         self._repo.update_user(updated)
         return self._to_public(updated)
 

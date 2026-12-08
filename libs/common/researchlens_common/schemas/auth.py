@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 
 from pydantic import BaseModel, Field
 
-from researchlens_common.enums import KBPermission, UserRole
+from researchlens_common.enums import KBPermission, SupportedLanguage, UserRole
 
 
 class UserCreate(BaseModel):
@@ -12,6 +12,7 @@ class UserCreate(BaseModel):
     full_name: str = Field(min_length=1, max_length=255)
     password: str = Field(min_length=6, max_length=128)
     role: UserRole = UserRole.RESEARCHER
+    preferred_language: SupportedLanguage = SupportedLanguage.EN
 
 
 class UserLogin(BaseModel):
@@ -24,9 +25,14 @@ class UserRead(BaseModel):
     email: str
     full_name: str
     role: UserRole
+    preferred_language: SupportedLanguage = SupportedLanguage.EN
     storage_quota_mb: int = 2048
     is_active: bool = True
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
+
+class UserLanguagePatch(BaseModel):
+    preferred_language: SupportedLanguage
 
 
 class UserInternalRecord(UserRead):

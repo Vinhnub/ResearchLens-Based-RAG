@@ -5,6 +5,7 @@ from researchlens_common.schemas.auth import (
     TokenResponse,
     UserCreate,
     UserInternalRecord,
+    UserLanguagePatch,
     UserLogin,
     UserRead,
 )
@@ -32,6 +33,7 @@ __all__ = [
     "TokenResponse",
     "UserCreate",
     "UserInternalRecord",
+    "UserLanguagePatch",
     "UserLogin",
     "UserRead",
     "IngestionJobMessage",

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -119,8 +120,17 @@ class ResearchLensBaseArchitectureTests(unittest.TestCase):
             actor_role=admin_claims.role,
         )
         viewer = self.auth_svc.register_user(
-            UserCreate(email="viewer@lab.vn", full_name="Viewer", password="password123")
+            UserCreate(
+                email="viewer@lab.vn",
+                full_name="Viewer",
+                password="password123",
+                preferred_language=SupportedLanguage.VI,
+            )
         )
+        self.assertEqual(viewer.preferred_language, SupportedLanguage.VI)
+        updated_viewer = self.auth_svc.update_preferred_language(viewer.id, SupportedLanguage.EN)
+        self.assertEqual(updated_viewer.preferred_language, SupportedLanguage.EN)
+
         editor = self.auth_svc.register_user(
             UserCreate(email="editor@lab.vn", full_name="Editor", password="password123")
         )
@@ -431,10 +441,32 @@ class ResearchLensBaseArchitectureTests(unittest.TestCase):
         self.assertEqual(help_result.exit_code, 0, msg=help_result.output)
         self.assertIn("demo", help_result.output)
 
-        demo_result = runner.invoke(cli_app, ["demo"])
-        self.assertEqual(demo_result.exit_code, 0, msg=demo_result.output)
-        self.assertIn("[1/5] Auth OK", demo_result.output)
-        self.assertIn("[5/5] 3-Tier Delete Sync", demo_result.output)
+        demo_en = runner.invoke(cli_app, ["demo", "--ui-lang", "en"])
+        self.assertEqual(demo_en.exit_code, 0, msg=demo_en.output)
+        self.assertIn("[1/5] Auth OK", demo_en.output)
+        self.assertIn("Cross-document comparison", demo_en.output)
+        self.assertIn("[5/5] 3-Tier Delete Sync", demo_en.output)
+
+        demo_vi = runner.invoke(cli_app, ["demo", "--ui-lang", "vi"])
+        self.assertEqual(demo_vi.exit_code, 0, msg=demo_vi.output)
+        self.assertIn("[1/5] Xác thực thành công", demo_vi.output)
+        self.assertIn("Đối chiếu kết quả", demo_vi.output)
+        self.assertIn("[5/5] Đồng bộ xóa 3 tầng", demo_vi.output)
+
+    def test_web_ui_bilingual_i18n_parity(self) -> None:
+        web_ui_root = ROOT / "clients" / "web-ui" / "src"
+        en_text = (web_ui_root / "i18n" / "dictionaries" / "en.ts").read_text(encoding="utf-8")
+        vi_text = (web_ui_root / "i18n" / "dictionaries" / "vi.ts").read_text(encoding="utf-8")
+
+        key_pattern = re.compile(r"^\s*([A-Za-z0-9_]+)\s*:", re.MULTILINE)
+        en_keys = key_pattern.findall(en_text)
+        vi_keys = key_pattern.findall(vi_text)
+        self.assertGreater(len(en_keys), 20)
+        self.assertEqual(en_keys, vi_keys)
+
+        self.assertTrue((web_ui_root / "components" / "LanguageSwitcher.tsx").is_file())
+        self.assertTrue((web_ui_root / "components" / "ResearchWorkspaceShell.tsx").is_file())
+        self.assertTrue((web_ui_root / "i18n" / "LanguageContext.tsx").is_file())
 
 
 if __name__ == "__main__":
