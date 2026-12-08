@@ -182,6 +182,69 @@ class QdrantVectorStore(VectorStorePort):
         )
         return int(result.count)
 
+    def sync_document_metadata(
+        self,
+        collection_name: str,
+        doc_id: str,
+        *,
+        doc_title: str,
+        publication_year: int | None,
+        authors: list[str],
+        language: SupportedLanguage,
+    ) -> int:
+        if not self.collection_exists(collection_name):
+            return 0
+        matched = self.count_chunks(collection_name, doc_id=doc_id)
+        if matched == 0:
+            return 0
+        self._client.set_payload(
+            collection_name=collection_name,
+            payload={
+                "doc_title": doc_title,
+                "publication_year": publication_year,
+                "authors": list(authors),
+                "language": language.value,
+            },
+            points=models.FilterSelector(
+                filter=models.Filter(
+                    must=[
+                        models.FieldCondition(
+                            key="doc_id",
+                            match=models.MatchValue(value=doc_id),
+                        )
+                    ]
+                )
+            ),
+            wait=True,
+        )
+        return matched
+
+    def list_collections(self) -> list[str]:
+        resp = self._client.get_collections()
+        return sorted(col.name for col in resp.collections)
+
+    def list_document_ids(self, collection_name: str) -> set[str]:
+        if not self.collection_exists(collection_name):
+            return set()
+        doc_ids: set[str] = set()
+        offset = None
+        while True:
+            points, next_offset = self._client.scroll(
+                collection_name=collection_name,
+                limit=256,
+                offset=offset,
+                with_payload=["doc_id"],
+                with_vectors=False,
+            )
+            for pt in points:
+                doc_val = (pt.payload or {}).get("doc_id")
+                if doc_val:
+                    doc_ids.add(str(doc_val))
+            if next_offset is None:
+                break
+            offset = next_offset
+        return doc_ids
+
     def search(
         self,
         collection_name: str,

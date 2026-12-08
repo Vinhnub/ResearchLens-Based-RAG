@@ -181,7 +181,7 @@ class KBManagerService:
         )
         try:
             saved_doc = self._repo.create_document(doc)
-            self._queue.publish(
+            self._publish_and_record_job(
                 IngestionJobMessage(
                     job_id=str(uuid.uuid4()),
                     job_type=JobType.INGEST_DOCUMENT,
@@ -232,7 +232,6 @@ class KBManagerService:
         # Sync updated bibliographic metadata into stored chunks across Metadata + Vector DB
         chunks = self._repo.list_chunks_by_document(doc_id)
         if chunks:
-            synced_chunks: list[ChunkRecord] = []
             for chunk in chunks:
                 synced = chunk.model_copy(
                     update={
@@ -243,8 +242,14 @@ class KBManagerService:
                     }
                 )
                 self._repo.update_chunk_record(synced)
-                synced_chunks.append(synced)
-            self._vector.upsert_chunks(kb.vector_collection, synced_chunks)
+        self._vector.sync_document_metadata(
+            kb.vector_collection,
+            doc_id,
+            doc_title=updated_doc.title,
+            publication_year=updated_doc.publication_year,
+            authors=updated_doc.authors,
+            language=updated_doc.language,
+        )
 
         return updated_doc
 
@@ -267,7 +272,7 @@ class KBManagerService:
             updates["section_title"] = patch.section_title
         updated_chunk = self._repo.update_chunk_record(chunk.model_copy(update=updates))
 
-        self._queue.publish(
+        self._publish_and_record_job(
             IngestionJobMessage(
                 job_id=str(uuid.uuid4()),
                 job_type=JobType.UPDATE_CHUNK_VECTOR,
@@ -289,7 +294,7 @@ class KBManagerService:
         docs = self._repo.list_documents(kb_id)
         for doc in docs:
             self._repo.update_document(doc.model_copy(update={"status": IngestionStatus.PENDING}))
-            self._queue.publish(
+            self._publish_and_record_job(
                 IngestionJobMessage(
                     job_id=str(uuid.uuid4()),
                     job_type=JobType.REINDEX_KB,
@@ -314,9 +319,17 @@ class KBManagerService:
             raise ResourceNotFoundError(f"Document '{doc_id}' not found in Topic KB '{kb_id}'.")
 
         deleted_vectors = self._vector.delete_by_document(kb.vector_collection, doc_id)
-        raw_removed = self._raw.delete_object(doc.raw_object_key)
-        if doc.parsed_object_key:
-            self._raw.delete_object(doc.parsed_object_key)
+        try:
+            raw_removed = self._raw.delete_object(doc.raw_object_key)
+            if doc.parsed_object_key:
+                self._raw.delete_object(doc.parsed_object_key)
+        except Exception as exc:
+            raise StorageSyncError(
+                f"Deleted vectors, but failed to remove raw storage for document '{doc.id}': {exc}",
+                failed_tier=DatabaseTier.RAW_STORAGE,
+                sync_state={"vector_db": True, "raw_storage": False, "metadata_db": False},
+            ) from exc
+
         meta_removed = self._repo.delete_document(doc_id)
 
         return TierSyncReport(
@@ -326,6 +339,11 @@ class KBManagerService:
             vector_db=True,
             details=f"Deleted {deleted_vectors} vectors, raw PDF, and metadata for document '{doc.title}'.",
         )
+
+    def _publish_and_record_job(self, message: IngestionJobMessage) -> None:
+        if hasattr(self._repo, "record_ingestion_job"):
+            self._repo.record_ingestion_job(message, status="pending")
+        self._queue.publish(message)
 
     def _require_write_kb(self, kb_id: str, *, actor_id: str, actor_role: UserRole) -> TopicKBRead:
         kb = self._repo.get_kb(kb_id)

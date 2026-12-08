@@ -71,6 +71,7 @@ class InMemoryMetadataRepository(MetadataRepositoryPort):
         self._memberships: dict[tuple[str, str], KBPermission] = {}
         self._documents: dict[str, DocumentRead] = {}
         self._chunks: dict[str, ChunkRecord] = {}
+        self._jobs: dict[str, dict[str, object]] = {}
 
     def create_user(self, user: UserInternalRecord) -> UserInternalRecord:
         if any(u.email.lower() == user.email.lower() for u in self._users.values()):
@@ -182,6 +183,35 @@ class InMemoryMetadataRepository(MetadataRepositoryPort):
         for cid in keys:
             del self._chunks[cid]
         return len(keys)
+
+    def record_ingestion_job(self, message: IngestionJobMessage, *, status: str = "pending") -> None:
+        self._jobs[message.job_id] = {
+            "job_id": message.job_id,
+            "job_type": message.job_type.value,
+            "kb_id": message.kb_id,
+            "doc_id": message.doc_id,
+            "chunk_id": message.chunk_id,
+            "status": status,
+            "attempts": 0,
+            "last_error": None,
+        }
+
+    def update_ingestion_job_status(
+        self,
+        job_id: str,
+        *,
+        status: str,
+        attempts: int | None = None,
+        last_error: str | None = None,
+    ) -> None:
+        job = self._jobs.get(job_id)
+        if job is None:
+            return
+        job["status"] = status
+        if attempts is not None:
+            job["attempts"] = attempts
+        if last_error is not None:
+            job["last_error"] = last_error
 
 
 class InMemoryJobQueue(JobQueuePort):
@@ -390,6 +420,40 @@ class InMemoryHybridVectorStore(VectorStorePort):
         if doc_id is None:
             return len(col)
         return sum(1 for c in col.values() if c.doc_id == doc_id)
+
+    def sync_document_metadata(
+        self,
+        collection_name: str,
+        doc_id: str,
+        *,
+        doc_title: str,
+        publication_year: int | None,
+        authors: list[str],
+        language: SupportedLanguage,
+    ) -> int:
+        col = self._collections.get(collection_name)
+        if col is None:
+            return 0
+        updated = 0
+        for cid, chunk in list(col.items()):
+            if chunk.doc_id == doc_id:
+                col[cid] = chunk.model_copy(
+                    update={
+                        "doc_title": doc_title,
+                        "publication_year": publication_year,
+                        "authors": list(authors),
+                        "language": language,
+                    }
+                )
+                updated += 1
+        return updated
+
+    def list_collections(self) -> list[str]:
+        return sorted(self._collections.keys())
+
+    def list_document_ids(self, collection_name: str) -> set[str]:
+        col = self._collections.get(collection_name, {})
+        return {c.doc_id for c in col.values()}
 
     def search(
         self,

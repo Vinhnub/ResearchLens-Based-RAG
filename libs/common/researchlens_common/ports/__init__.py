@@ -148,6 +148,27 @@ class VectorStorePort(ABC):
     @abstractmethod
     def count_chunks(self, collection_name: str, doc_id: str | None = None) -> int: ...
 
+    def sync_document_metadata(
+        self,
+        collection_name: str,
+        doc_id: str,
+        *,
+        doc_title: str,
+        publication_year: int | None,
+        authors: list[str],
+        language: SupportedLanguage,
+    ) -> int:
+        """Update bibliographic metadata on stored vectors without touching embeddings."""
+        return 0
+
+    def list_collections(self) -> list[str]:
+        """List all collection names managed in this Vector Store."""
+        return []
+
+    def list_document_ids(self, collection_name: str) -> set[str]:
+        """List distinct document IDs present inside a collection."""
+        return set()
+
 
 class JobQueuePort(ABC):
     """Port for Async Ingestion Queue (e.g., Redis Streams / RabbitMQ)."""
