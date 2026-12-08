@@ -9,14 +9,7 @@ from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 
 from ingestion_service.service import IngestionWorkerService
-from researchlens_common.adapters.memory import (
-    DeterministicMultilingualAIAdapter,
-    InMemoryHybridVectorStore,
-    InMemoryJobQueue,
-    InMemoryMetadataRepository,
-    InMemoryRawStorage,
-    ReferenceAcademicPDFParser,
-)
+from researchlens_common.adapters.factory import build_adapters
 from researchlens_common.config import BaseServiceSettings
 from researchlens_common.enums import StorageBackend
 from researchlens_common.errors import ResearchLensError
@@ -27,14 +20,19 @@ logger = logging.getLogger(__name__)
 
 def create_app() -> FastAPI:
     settings = BaseServiceSettings.from_env(service_name="ingestion-worker-service")
-    job_queue = InMemoryJobQueue()
+    adapters = build_adapters(settings, need_raw=True, need_vector=True, need_queue=True)
+    assert adapters.raw_storage is not None
+    assert adapters.vector_store is not None
+    assert adapters.job_queue is not None
+
+    job_queue = adapters.job_queue
     worker = IngestionWorkerService(
-        metadata_repo=InMemoryMetadataRepository(),
-        raw_storage=InMemoryRawStorage(),
-        vector_store=InMemoryHybridVectorStore(),
+        metadata_repo=adapters.metadata_repo,
+        raw_storage=adapters.raw_storage,
+        vector_store=adapters.vector_store,
         job_queue=job_queue,
-        pdf_parser=ReferenceAcademicPDFParser(),
-        embedder=DeterministicMultilingualAIAdapter(),
+        pdf_parser=adapters.pdf_parser,
+        embedder=adapters.embedder,
     )
 
     enable_loop = (
@@ -64,6 +62,7 @@ def create_app() -> FastAPI:
             stop_event.set()
             if worker_thread is not None and worker_thread.is_alive():
                 worker_thread.join(timeout=3.0)
+            adapters.close()
 
     app = FastAPI(title="ResearchLens PDF Ingestion Worker", version="0.1.0", lifespan=lifespan)
 

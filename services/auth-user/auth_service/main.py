@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
+
 from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from auth_service.service import AuthUserService
-from researchlens_common.adapters.memory import InMemoryMetadataRepository
+from researchlens_common.adapters.factory import build_adapters
 from researchlens_common.config import BaseServiceSettings
 from researchlens_common.enums import UserRole
 from researchlens_common.errors import ResearchLensError
@@ -27,10 +29,17 @@ class RolePatchRequest(BaseModel):
 
 def create_app() -> FastAPI:
     settings = BaseServiceSettings.from_env(service_name="auth-user-service")
-    repo = InMemoryMetadataRepository()
-    auth_service = AuthUserService(repo, settings)
+    adapters = build_adapters(settings, need_raw=False, need_vector=False, need_queue=False)
+    auth_service = AuthUserService(adapters.metadata_repo, settings)
 
-    app = FastAPI(title="ResearchLens Auth & RBAC Service", version="0.1.0")
+    @asynccontextmanager
+    async def lifespan(_: FastAPI):
+        try:
+            yield
+        finally:
+            adapters.close()
+
+    app = FastAPI(title="ResearchLens Auth & RBAC Service", version="0.1.0", lifespan=lifespan)
 
     @app.exception_handler(ResearchLensError)
     async def domain_error_handler(_, exc: ResearchLensError) -> JSONResponse:

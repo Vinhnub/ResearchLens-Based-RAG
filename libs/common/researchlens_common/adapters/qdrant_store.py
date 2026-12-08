@@ -42,7 +42,7 @@ class QdrantVectorStore(VectorStorePort):
         self._client = client or QdrantClient(
             url=url,
             api_key=api_key or None,
-            timeout=30.0,
+            timeout=90.0,
         )
 
     def create_collection(self, collection_name: str) -> None:
@@ -62,9 +62,7 @@ class QdrantVectorStore(VectorStorePort):
         )
         index_specs = (
             ("doc_id", models.PayloadSchemaType.KEYWORD),
-            ("kb_id", models.PayloadSchemaType.KEYWORD),
             ("publication_year", models.PayloadSchemaType.INTEGER),
-            ("authors", models.PayloadSchemaType.KEYWORD),
             ("language", models.PayloadSchemaType.KEYWORD),
             ("is_reference_section", models.PayloadSchemaType.BOOL),
         )
@@ -73,7 +71,7 @@ class QdrantVectorStore(VectorStorePort):
                 collection_name=collection_name,
                 field_name=field_name,
                 field_schema=schema_type,
-                wait=True,
+                wait=False,
             )
 
     def delete_collection(self, collection_name: str) -> bool:

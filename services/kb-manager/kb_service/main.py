@@ -1,17 +1,13 @@
 from __future__ import annotations
 
 import json
+from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.responses import JSONResponse
 
 from kb_service.service import KBManagerService
-from researchlens_common.adapters.memory import (
-    InMemoryHybridVectorStore,
-    InMemoryJobQueue,
-    InMemoryMetadataRepository,
-    InMemoryRawStorage,
-)
+from researchlens_common.adapters.factory import build_adapters
 from researchlens_common.config import BaseServiceSettings
 from researchlens_common.enums import SupportedLanguage, UserRole
 from researchlens_common.errors import ResearchLensError
@@ -33,14 +29,26 @@ from researchlens_common.security import decode_jwt_token
 
 def create_app() -> FastAPI:
     settings = BaseServiceSettings.from_env(service_name="kb-manager-service")
+    adapters = build_adapters(settings, need_raw=True, need_vector=True, need_queue=True)
+    assert adapters.raw_storage is not None
+    assert adapters.vector_store is not None
+    assert adapters.job_queue is not None
+
     service = KBManagerService(
-        metadata_repo=InMemoryMetadataRepository(),
-        raw_storage=InMemoryRawStorage(),
-        vector_store=InMemoryHybridVectorStore(),
-        job_queue=InMemoryJobQueue(),
+        metadata_repo=adapters.metadata_repo,
+        raw_storage=adapters.raw_storage,
+        vector_store=adapters.vector_store,
+        job_queue=adapters.job_queue,
     )
 
-    app = FastAPI(title="ResearchLens Topic KB & Multi-DB Sync Service", version="0.1.0")
+    @asynccontextmanager
+    async def lifespan(_: FastAPI):
+        try:
+            yield
+        finally:
+            adapters.close()
+
+    app = FastAPI(title="ResearchLens Topic KB & Multi-DB Sync Service", version="0.1.0", lifespan=lifespan)
 
     @app.exception_handler(ResearchLensError)
     async def domain_error_handler(_, exc: ResearchLensError) -> JSONResponse:
@@ -126,6 +134,24 @@ def create_app() -> FastAPI:
     ) -> APIResponse[list[DocumentRead]]:
         docs = service.list_documents(kb_id, actor_id=claims.sub, actor_role=claims.role)
         return APIResponse(data=docs)
+
+    @app.get("/api/v1/kbs/{kb_id}/documents/{doc_id}/chunks", response_model=APIResponse[list[ChunkRecord]])
+    def list_document_chunks(
+        kb_id: str,
+        doc_id: str,
+        claims: TokenClaims = Depends(get_current_claims),
+    ) -> APIResponse[list[ChunkRecord]]:
+        chunks = service.list_document_chunks(kb_id, doc_id, actor_id=claims.sub, actor_role=claims.role)
+        return APIResponse(data=chunks)
+
+    @app.get("/api/v1/kbs/{kb_id}/documents/{doc_id}/download-url", response_model=APIResponse[dict[str, str | None]])
+    def download_url(
+        kb_id: str,
+        doc_id: str,
+        claims: TokenClaims = Depends(get_current_claims),
+    ) -> APIResponse[dict[str, str | None]]:
+        url = service.get_document_download_url(kb_id, doc_id, actor_id=claims.sub, actor_role=claims.role)
+        return APIResponse(data={"url": url})
 
     @app.patch("/api/v1/kbs/{kb_id}/documents/{doc_id}", response_model=APIResponse[DocumentRead])
     def update_document(

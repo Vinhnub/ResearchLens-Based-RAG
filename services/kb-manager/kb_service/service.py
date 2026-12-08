@@ -211,6 +211,37 @@ class KBManagerService:
         self.get_kb(kb_id, actor_id=actor_id, actor_role=actor_role)
         return self._repo.list_documents(kb_id)
 
+    def list_document_chunks(
+        self,
+        kb_id: str,
+        doc_id: str,
+        *,
+        actor_id: str,
+        actor_role: UserRole,
+    ) -> list[ChunkRecord]:
+        self.get_kb(kb_id, actor_id=actor_id, actor_role=actor_role)
+        doc = self._repo.get_document(doc_id)
+        if doc is None or doc.kb_id != kb_id:
+            raise ResourceNotFoundError(f"Document '{doc_id}' not found in Topic KB '{kb_id}'.")
+        return self._repo.list_chunks_by_document(doc_id)
+
+    def get_document_download_url(
+        self,
+        kb_id: str,
+        doc_id: str,
+        *,
+        actor_id: str,
+        actor_role: UserRole,
+        expires_minutes: int = 15,
+    ) -> str | None:
+        self.get_kb(kb_id, actor_id=actor_id, actor_role=actor_role)
+        doc = self._repo.get_document(doc_id)
+        if doc is None or doc.kb_id != kb_id:
+            raise ResourceNotFoundError(f"Document '{doc_id}' not found in Topic KB '{kb_id}'.")
+        if hasattr(self._raw, "generate_presigned_url"):
+            return self._raw.generate_presigned_url(doc.raw_object_key, expires_minutes=expires_minutes)
+        return None
+
     def update_document_metadata(
         self,
         kb_id: str,

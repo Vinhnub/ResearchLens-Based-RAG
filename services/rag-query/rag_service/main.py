@@ -1,14 +1,12 @@
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
+
 from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import JSONResponse
 
 from rag_service.service import RAGQueryService
-from researchlens_common.adapters.memory import (
-    DeterministicMultilingualAIAdapter,
-    InMemoryHybridVectorStore,
-    InMemoryMetadataRepository,
-)
+from researchlens_common.adapters.factory import build_adapters
 from researchlens_common.config import BaseServiceSettings
 from researchlens_common.enums import UserRole
 from researchlens_common.errors import ResearchLensError
@@ -20,16 +18,25 @@ from researchlens_common.security import decode_jwt_token
 
 def create_app() -> FastAPI:
     settings = BaseServiceSettings.from_env(service_name="rag-query-service")
-    ai_adapter = DeterministicMultilingualAIAdapter()
+    adapters = build_adapters(settings, need_raw=False, need_vector=True, need_queue=False)
+    assert adapters.vector_store is not None
+
     service = RAGQueryService(
-        metadata_repo=InMemoryMetadataRepository(),
-        vector_store=InMemoryHybridVectorStore(),
-        embedder=ai_adapter,
-        reranker=ai_adapter,
-        llm=ai_adapter,
+        metadata_repo=adapters.metadata_repo,
+        vector_store=adapters.vector_store,
+        embedder=adapters.embedder,
+        reranker=adapters.reranker,
+        llm=adapters.llm,
     )
 
-    app = FastAPI(title="ResearchLens Multilingual Hybrid RAG Service", version="0.1.0")
+    @asynccontextmanager
+    async def lifespan(_: FastAPI):
+        try:
+            yield
+        finally:
+            adapters.close()
+
+    app = FastAPI(title="ResearchLens Multilingual Hybrid RAG Service", version="0.1.0", lifespan=lifespan)
 
     @app.exception_handler(ResearchLensError)
     async def domain_error_handler(_, exc: ResearchLensError) -> JSONResponse:

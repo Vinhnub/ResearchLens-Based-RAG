@@ -31,6 +31,7 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./deploy/postgres/001_init_schema.sql:/docker-entrypoint-initdb.d/001_init_schema.sql:ro
+      - ./deploy/postgres/002_phase1_chunks_and_filename.sql:/docker-entrypoint-initdb.d/002_phase1_chunks_and_filename.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-researchlens} -d ${POSTGRES_DB:-researchlens}"]
       interval: 10s
@@ -100,6 +101,9 @@ services:
     container_name: researchlens-auth
     env_file:
       - .env.example
+    environment:
+      STORAGE_BACKEND: infra
+      EMBEDDING_DIM: ${EMBEDDING_DIM:-26}
     ports:
       - "${AUTH_SERVICE_PORT:-8001}:8001"
     depends_on:
@@ -115,6 +119,9 @@ services:
     container_name: researchlens-kb-manager
     env_file:
       - .env.example
+    environment:
+      STORAGE_BACKEND: infra
+      EMBEDDING_DIM: ${EMBEDDING_DIM:-26}
     ports:
       - "${KB_SERVICE_PORT:-8002}:8002"
     depends_on:
@@ -136,6 +143,9 @@ services:
     container_name: researchlens-ingestion-worker
     env_file:
       - .env.example
+    environment:
+      STORAGE_BACKEND: infra
+      EMBEDDING_DIM: ${EMBEDDING_DIM:-26}
     ports:
       - "${INGESTION_SERVICE_PORT:-8003}:8003"
     depends_on:
@@ -157,6 +167,9 @@ services:
     container_name: researchlens-rag-query
     env_file:
       - .env.example
+    environment:
+      STORAGE_BACKEND: infra
+      EMBEDDING_DIM: ${EMBEDDING_DIM:-26}
     ports:
       - "${RAG_SERVICE_PORT:-8004}:8004"
     depends_on:
